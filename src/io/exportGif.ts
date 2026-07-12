@@ -1,5 +1,5 @@
 import { toCanvas } from "html-to-image";
-import { getNodesBounds, getViewportForBounds, type Node } from "@xyflow/react";
+import { getViewportForBounds } from "@xyflow/react";
 import GIF from "gif.js";
 import gifWorkerUrl from "gif.js/dist/gif.worker.js?url";
 
@@ -47,11 +47,13 @@ function cropCanvas(src: HTMLCanvasElement, r: { x: number; y: number; w: number
 /**
  * Record the whole animation to a GIF: seek to each step, capture the framed
  * viewport, and encode. `seek` drives the playback store; `onProgress` reports status.
- * Pass `regionBounds` (flow coords) to capture just a user-drawn area; otherwise the
- * frame is fit to all nodes.
+ * `contentBounds` (flow coords) is the rectangle the caller wants framed (all doc
+ * nodes, or the union of a structural animation's graphs). Pass `regionBounds` to
+ * capture just a user-drawn area. When a DP table is on screen (`.dptable`), each
+ * frame gets the table composited below the canvas so the GIF tells the whole story.
  */
 export async function recordGif(
-  nodes: Node[],
+  contentBounds: Rect,
   stepCount: number,
   frameDelay: number,
   seek: (i: number) => void,
@@ -59,13 +61,12 @@ export async function recordGif(
   regionBounds?: Rect,
 ) {
   const viewportEl = document.querySelector<HTMLElement>(".react-flow__viewport");
-  if (!viewportEl || nodes.length === 0 || stepCount === 0) return;
+  if (!viewportEl || stepCount === 0 || contentBounds.width <= 0 || contentBounds.height <= 0) return;
 
   // We always capture a frame that contains every node (so nothing lands at a
   // negative offset, which makes html-to-image mis-normalise and blank the image).
   // For a region export we then crop that frame down to the drawn rectangle.
-  const nodeBounds = getNodesBounds(nodes);
-  const captureBounds = regionBounds ? unionRect(nodeBounds, regionBounds) : nodeBounds;
+  const captureBounds = regionBounds ? unionRect(contentBounds, regionBounds) : contentBounds;
   const padding = regionBounds ? 0 : 0.12;
 
   // Size the capture to its aspect ratio, capped at MAX_W × MAX_H.
@@ -91,7 +92,19 @@ export async function recordGif(
     : null;
 
   const [W, H] = crop ? [Math.round(crop.w), Math.round(crop.h)] : [CW * pixelRatio, CH * pixelRatio];
-  const gif = new GIF({ workers: 2, quality: 10, width: W, height: H, workerScript: gifWorkerUrl });
+
+  // A DP-table animation shows its real content in the `.dptable` panel, so give the
+  // GIF extra height and composite the table below the canvas in every frame.
+  // (Table dimensions are constant across steps, so measure once at step 0.)
+  seek(0);
+  await settle();
+  const tableEl = document.querySelector<HTMLElement>(".dptable");
+  const GAP = 12;
+  const tableScale = tableEl ? Math.min(1, W / (tableEl.offsetWidth * pixelRatio)) : 1;
+  const tableH = tableEl ? Math.round(tableEl.offsetHeight * pixelRatio * tableScale) : 0;
+  const outH = H + (tableEl ? GAP + tableH : 0);
+
+  const gif = new GIF({ workers: 2, quality: 10, width: W, height: outH, workerScript: gifWorkerUrl });
 
   for (let i = 0; i < stepCount; i++) {
     seek(i);
@@ -103,7 +116,23 @@ export async function recordGif(
       pixelRatio,
       style: { width: `${CW}px`, height: `${CH}px`, transform },
     });
-    gif.addFrame(crop ? cropCanvas(full, crop) : full, { delay: frameDelay, copy: true });
+    let frame = crop ? cropCanvas(full, crop) : full;
+    const dp = document.querySelector<HTMLElement>(".dptable");
+    if (tableEl && dp) {
+      const tableCanvas = await toCanvas(dp, { backgroundColor: "#ffffff", pixelRatio });
+      const out = document.createElement("canvas");
+      out.width = W;
+      out.height = outH;
+      const ctx = out.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, outH);
+      ctx.drawImage(frame, 0, 0);
+      const dw = tableCanvas.width * tableScale;
+      const dh = tableCanvas.height * tableScale;
+      ctx.drawImage(tableCanvas, (W - dw) / 2, H + GAP, dw, dh);
+      frame = out;
+    }
+    gif.addFrame(frame, { delay: frameDelay, copy: true });
     onProgress(`Recording frame ${i + 1}/${stepCount}`);
   }
 

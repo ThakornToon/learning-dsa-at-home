@@ -2,7 +2,10 @@
 
 A drag-and-drop teaching tool for **Data Structures & Algorithms**. Design your own
 node types (fields + ports), drop them on a canvas, and wire them together to build
-real data structures — linked lists, trees, graphs, and anything you invent.
+real data structures — linked lists, trees, graphs, and anything you invent. Then
+**animate 37 classic algorithms** over your diagram — traversals, sorts, shortest
+paths, MST, dynamic programming (with a step-by-step table), greedy, NP-hard and even
+tree-building algorithms that grow the graph as they run — and export the result as a GIF.
 
 See [DESIGN.md](DESIGN.md) for the full design spec.
 
@@ -33,26 +36,31 @@ npm run preview  # preview the production build
    the ✎ to edit an existing type (fields are migrated on existing nodes), and the ×
    to delete (blocked while nodes still use it). Fields support `object` nesting up to
    3 levels deep.
-5. **Animate** an algorithm from the *▶ Animate…* menu:
-   - **BFS / DFS** graph traversal (start = selected node, or the first node)
-   - **Tree preorder / inorder / postorder** (ordered by `left`/`right` ports)
-   - **Bubble / selection / insertion sort** on a left-to-right row of numeric nodes
-     (try the *Array (unsorted)* example)
-   - **Dijkstra** shortest paths — edge labels are read as weights (non-numeric = 1);
-     each node gets a distance badge (try the *Weighted Graph* example)
-   - **MST — Kruskal / Prim** — edges colour as tree (green), candidate (amber) or
-     rejected (faded red), with the running total weight
-   - **A\*** — choose *A\* — pick a goal node* from the menu, then click the goal node;
-     it uses straight-line distance for both cost and heuristic, and highlights the
-     found path in green
+5. **Animate** one of **37 algorithms** from the *▶ Animate…* menu. Entries the current
+   canvas can't feed are **greyed out**; picking one on an **empty canvas auto-loads its
+   matching example**, and if a run still lacks input the bar offers a one-click
+   **"Load example & run"** button. The playback bar has play/pause (`Space`), step
+   (`←`/`→`), a scrubber, speed, and the algorithm's **time complexity**. Nodes light up
+   as **current** (amber), **visited** (green), **frontier** (blue) or **unvisited**
+   (dim), with the queue/stack/output/PQ shown alongside; start = the selected node
+   (or the first one), and edge labels are read as weights where relevant.
 
-   A playback bar (with a colour legend) appears with play/pause, step, scrubber and
-   speed. Nodes light up as **current** (amber), **visited** (green), **frontier** (blue)
-   or **unvisited** (dim); the queue/stack/output/priority-queue is shown, sorting swaps
-   the displayed values in place, and Dijkstra shows a shortest-distance badge per node.
-   The **GIF** button records the whole animation to an animated GIF for slides;
-   **▭ Area** lets you drag a rectangle on the canvas first and records just that
-   region (the GIF is cropped to the shape you draw — Esc to cancel).
+   | Group | Algorithms | Try with |
+   |---|---|---|
+   | Graph traversal | BFS, DFS, Strongly connected components (Kosaraju — `#n` badges), Topological sort (flags cycles) | *Weighted Graph*, *Directed Graph (SCC)*, *Course Prerequisites (DAG)* |
+   | Trees | Preorder / inorder / postorder, BST search (select the target node first) | *Binary Tree* |
+   | Sorting & order stats | Bubble, selection, insertion, merge, quick, heap sort; Quickselect (select a cell = rank); Counting inversions | *Array (unsorted)* |
+   | Shortest path | Dijkstra (distance badges), Bellman-Ford (negative weights, flags negative cycles), A* (click a goal node) | *Weighted Graph*, *Negative-weight Graph (Bellman-Ford)* |
+   | Minimum spanning tree | Kruskal, Prim — tree / candidate / rejected edge colours with the running total | *Weighted Graph* |
+   | Dynamic programming | Weighted independent set, 0/1 Knapsack, Sequence alignment (Needleman–Wunsch), Optimal BST, Floyd–Warshall — each fills a **DP table** step by step (with its own cell-colour legend) | *Knapsack (items + capacity)*, *Sequence Alignment*, *Array (unsorted)* |
+   | Greedy | Interval scheduling, Huffman coding (codes as badges), Union–Find (rank + path compression) | *Intervals (scheduling)*, *Huffman (symbol frequencies)* |
+   | Randomized & NP-hard | Karger min-cut, Vertex cover (2-approximation), Max cut (local search) | *Weighted Graph* |
+   | Hashing | Hash table (linear probing), Bloom filter — a slot/bit row fills in | *Array (unsorted)* |
+   | Structural (tree ops) | BST insert, Tree rotation, Huffman tree — the animation **builds / re-shapes its own graph** on the canvas | *Array (unsorted)*, *Binary Tree*, *Huffman (symbol frequencies)* |
+
+   The **GIF** button records the whole animation for slides — a DP table is composited
+   into every frame, and structural runs are framed to the tree they build; **▭ Area**
+   records just a rectangle you drag on the canvas first (Esc to cancel).
 
 ### Saving, sharing, autosave
 
@@ -61,8 +69,9 @@ canvas shows a welcome screen with one-click templates. **Save** downloads a `.d
 file; **Open** loads one; **Share** copies a link that encodes the whole diagram in the
 URL — open it anywhere to see the exact same document. **Export** produces a PNG or a
 crisp **SVG**. **New** clears the canvas (and the autosave). **▷ Present** opens a
-full-screen projector view (Esc to exit), and **Examples…** loads a ready-made document
-(linked list, tree, stack, queue, hash table, adjacency list, weighted graph, object+array).
+full-screen projector view (Esc to exit), and **Examples…** loads one of 16 ready-made
+documents, grouped into *Data structures*, *Graphs* and *Algorithm inputs* (see the
+"Try with" column above for which example fits which algorithm).
 
 ### Editing shortcuts
 
@@ -72,6 +81,8 @@ full-screen projector view (Esc to exit), and **Examples…** loads a ready-made
 | Duplicate selected node | `⌘D` / `Ctrl+D` |
 | Auto-arrange layout | *⤢ Layout* button (dagre, top-down) |
 | Delete node / edge | `Backspace` (connected edges are removed too) |
+| Step animation | `←` / `→` (while the playback bar is open) |
+| Play / pause animation | `Space` |
 
 ## Project layout
 
@@ -80,8 +91,8 @@ full-screen projector view (Esc to exit), and **Examples…** loads a ready-made
 | `src/model/` | Types, built-in node types, defaults, connection validation |
 | `src/store/` | Zustand stores (document + undo/redo, and animation playback) |
 | `src/canvas/` | React Flow canvas, custom node renderer, dagre layout |
-| `src/panels/` | Palette, Inspector, field editors, node-type editor, playback bar |
-| `src/algorithms/` | Graph/tree/sort/shortest-path/MST algorithms → animation steps |
+| `src/panels/` | Palette, Inspector, field editors, node-type editor, playback bar, DP-table panel |
+| `src/algorithms/` | The 37 algorithms (traversal, sort, selection, shortest-path, MST, DP, greedy, NP-hard, hashing, structural) → animation steps |
 | `src/io/` | JSON save/load, PNG export, localStorage + share-link persistence |
 | `src/examples/` | Ready-made demo documents |
 
@@ -131,7 +142,20 @@ Zustand for state, dagre for auto-layout, html-to-image for PNG export.
 The step-based framework in `src/algorithms/` makes a new algorithm a matter of adding
 one entry to the `ALGORITHMS` registry — each `run` returns an array of `AlgoStep`
 snapshots (which can carry node states, an active edge, edge states, a frontier list,
-value overrides, and badges). Set `needsGoal: true` on the entry for an algorithm that
-needs a second node (like A*): it appears in the same *▶ Animate…* menu, but selecting it
-starts a click-to-pick flow where the user clicks the goal node (the clicked id is passed
-to `run` as its fourth argument).
+value overrides, badges, and a `table`). Entries can be organised under a `group`
+heading in the *▶ Animate…* menu. Set `needsGoal: true` on the entry for an algorithm
+that needs a second node (like A*): it appears in the same menu, but selecting it starts
+a click-to-pick flow where the user clicks the goal node (the clicked id is passed to
+`run` as its fourth argument).
+
+For **dynamic-programming** algorithms, a step can also carry a `table: DpTable` (column
+and row headers plus a grid of `{ text, state }` cells, where `state` is
+`active`/`dep`/`path`/`pivot`). Whenever the current step has a table, `DpTablePanel`
+renders it above the playback bar — so a new DP algorithm is still just one `run` that
+returns table-bearing steps, and it reuses all the existing play/step/scrub/GIF controls.
+
+For **structural** algorithms (BST insert, rotations, tree-building) a step carries a
+`graph: StepGraph` — its own `{ id, value, label, x, y }` nodes and `{ source, target,
+sourceHandle }` edges. When a step has one, the canvas renders *that* graph instead of the
+document (as read-only `TreeNode`s), so an algorithm can grow or rewire the tree frame by
+frame; node `states`, `badges` and edge labels still apply on top.

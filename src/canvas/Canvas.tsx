@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
 import {
+  applyNodeChanges,
   Background,
   Controls,
   MiniMap,
   ReactFlow,
   useNodesInitialized,
   useReactFlow,
+  type Edge,
   type EdgeMouseHandler,
+  type Node,
+  type NodeChange,
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import type { DsaNodeData } from "../model/types";
 import { useDocStore, DSA_NODE_TYPE } from "../store/useDocStore";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 import { ALGORITHMS } from "../algorithms";
@@ -44,14 +49,52 @@ export default function Canvas() {
   const { screenToFlowPosition, fitView } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
 
+  // Structural animations (BST insert, rotations, Huffman tree) carry their own graph;
+  // when present we render THAT instead of the document.
+  const structural = step?.graph ?? null;
+
+  // Structural nodes live in local state so React Flow's measurement (handle bounds,
+  // needed to draw edges) persists across steps instead of being thrown away each render.
+  const [animNodes, setAnimNodes] = useState<Node<DsaNodeData>[]>([]);
+  useEffect(() => {
+    if (!structural) return;
+    setAnimNodes((prev) => {
+      const prevById = new Map(prev.map((n) => [n.id, n]));
+      return structural.nodes.map((n) => ({
+        ...prevById.get(n.id), // keep measured/handleBounds for nodes that persist
+        id: n.id,
+        type: DSA_NODE_TYPE,
+        position: { x: n.x, y: n.y },
+        data: { typeId: "TreeNode", values: { value: n.value, label: n.label ?? "" } },
+        draggable: false,
+        selectable: false,
+      }));
+    });
+  }, [structural]);
+  const onAnimNodesChange = useCallback(
+    (changes: NodeChange<Node<DsaNodeData>>[]) => setAnimNodes((nds) => applyNodeChanges(changes, nds)),
+    [],
+  );
+  const displayNodes = structural ? animNodes : nodes;
+
   // Style edges for the current animation step: the traversed edge (amber) and
   // MST edge states (tree=green, candidate=amber, rejected=red/faded).
   const displayEdges = useMemo(() => {
-    if (!step) return edges;
+    const base: Edge[] = structural
+      ? structural.edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourceHandle: e.sourceHandle ?? "left",
+          targetHandle: "in",
+          label: e.label,
+        }))
+      : edges;
+    if (!step) return base;
     const active = step.activeEdgeId;
     const edgeStates = step.edgeStates;
-    if (!active && !edgeStates) return edges;
-    return edges.map((e) => {
+    if (!active && !edgeStates) return base;
+    return base.map((e) => {
       if (active === e.id) {
         return { ...e, animated: true, style: { ...e.style, stroke: "#f59e0b", strokeWidth: 3 } };
       }
@@ -61,7 +104,16 @@ export default function Canvas() {
       if (st === "rejected") return { ...e, style: { ...e.style, stroke: "#ef4444", strokeWidth: 1.5, opacity: 0.35 } };
       return e;
     });
-  }, [edges, step]);
+  }, [edges, step, structural]);
+
+  // Keep the whole structure in view as it grows / re-shapes (only when node count changes).
+  const structCount = structural ? structural.nodes.length : -1;
+  useEffect(() => {
+    if (structCount >= 1 && nodesInitialized) {
+      const raf = requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }));
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [structCount, nodesInitialized, fitView]);
 
   // Re-frame whenever the document is replaced (load/new/undo) or a fit is
   // requested (e.g. entering presentation mode) — once nodes are measured.
@@ -97,7 +149,7 @@ export default function Canvas() {
         const algo = ALGORITHMS.find((a) => a.id === pb.pending!.algoId);
         if (algo) {
           const { nodes: ns, edges: es } = useDocStore.getState();
-          pb.start(algo.label, algo.run(ns, es, pb.pending.startId, node.id));
+          pb.start(algo.id, algo.label, algo.run(ns, es, pb.pending.startId, node.id));
         }
         return;
       }
@@ -114,15 +166,16 @@ export default function Canvas() {
   return (
     <div className="canvas" onDrop={onDrop} onDragOver={onDragOver}>
       <ReactFlow
-        nodes={nodes}
+        nodes={displayNodes}
         edges={displayEdges}
         nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
+        onNodesChange={structural ? onAnimNodesChange : onNodesChange}
+        onEdgesChange={structural ? undefined : onEdgesChange}
         onConnect={onConnect}
         isValidConnection={isValidConnection}
-        onNodeClick={onNodeClick}
-        onEdgeClick={onEdgeClick}
+        nodesConnectable={!structural}
+        onNodeClick={structural ? undefined : onNodeClick}
+        onEdgeClick={structural ? undefined : onEdgeClick}
         onNodeDragStart={beginInteraction}
         onPaneClick={() => setSelected(null)}
         defaultEdgeOptions={defaultEdgeOptions}

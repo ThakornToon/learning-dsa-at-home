@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import Canvas from "./canvas/Canvas";
 import Palette from "./panels/Palette";
 import Inspector from "./panels/Inspector";
 import { useDocStore } from "./store/useDocStore";
 import { usePlaybackStore } from "./store/usePlaybackStore";
-import { ALGORITHMS } from "./algorithms";
+import { ALGORITHMS, isSuited } from "./algorithms";
 import PlaybackBar from "./panels/PlaybackBar";
+import DpTablePanel from "./panels/DpTablePanel";
 import { downloadDocument, readDocumentFile } from "./io/saveLoad";
 import { exportPng, exportSvg } from "./io/exportImage";
 import {
@@ -16,18 +17,27 @@ import {
   loadLocal,
   saveLocal,
 } from "./io/persist";
-import { EXAMPLES } from "./examples";
+import { EXAMPLES, EXAMPLE_GROUPS } from "./examples";
 
 function isEditingField() {
   const el = document.activeElement;
   return !!el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
+/** The Animate menu's static structure: group heading → entries (computed once). */
+const ALGO_GROUPS = Object.entries(
+  ALGORITHMS.reduce<Record<string, typeof ALGORITHMS>>((groups, a) => {
+    (groups[a.group ?? "Other"] ??= []).push(a);
+    return groups;
+  }, {}),
+);
+
 export default function App() {
   const newDocument = useDocStore((s) => s.newDocument);
   const loadDocument = useDocStore((s) => s.loadDocument);
   const getDocument = useDocStore((s) => s.getDocument);
   const nodes = useDocStore((s) => s.nodes);
+  const edges = useDocStore((s) => s.edges);
   const lastError = useDocStore((s) => s.lastError);
   const clearError = useDocStore((s) => s.clearError);
   const undo = useDocStore((s) => s.undo);
@@ -150,20 +160,23 @@ export default function App() {
     e.target.value = "";
   };
 
+  // Which Animate entries the current canvas can feed (recomputed only when the
+  // graph changes). On an empty canvas everything stays enabled: picking an entry
+  // auto-loads its matching example instead.
+  const suitedById = useMemo(
+    () => new Map(ALGORITHMS.map((a) => [a.id, nodes.length === 0 || isSuited(a.id, nodes, edges)])),
+    [nodes, edges],
+  );
+
   const onAnimate = (algoId: string) => {
     const algo = ALGORITHMS.find((a) => a.id === algoId);
     if (!algo) return;
-    const st = useDocStore.getState();
-    const startId = st.selectedNodeId ?? st.nodes[0]?.id;
-    if (!startId) {
+    // Empty canvas: load the algorithm's matching example so the pick "just works".
+    const doc =
+      useDocStore.getState().nodes.length === 0 && algo.example ? EXAMPLES[algo.example] : undefined;
+    if (!usePlaybackStore.getState().runAlgorithm(algo.id, doc)) {
       alert("Add a node first, then pick it as the start (or select a node before animating).");
-      return;
     }
-    if (algo.needsGoal) {
-      usePlaybackStore.getState().setPending({ algoId, startId });
-      return;
-    }
-    usePlaybackStore.getState().start(algo.label, algo.run(st.nodes, st.edges, startId));
   };
 
   return (
@@ -186,11 +199,18 @@ export default function App() {
               onChange={(e) => {
                 onAnimate(e.target.value);
                 e.target.value = "";
+                e.target.blur(); // so Space/arrow keys control playback, not this select
               }}
             >
               <option value="" disabled>▶ Animate…</option>
-              {ALGORITHMS.map((a) => (
-                <option key={a.id} value={a.id}>{a.label}</option>
+              {ALGO_GROUPS.map(([group, algos]) => (
+                <optgroup key={group} label={group}>
+                  {algos.map((a) => (
+                    <option key={a.id} value={a.id} disabled={!suitedById.get(a.id)}>
+                      {a.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <span className="topbar__sep" />
@@ -221,8 +241,12 @@ export default function App() {
               }}
             >
               <option value="" disabled>Examples…</option>
-              {Object.keys(EXAMPLES).map((name) => (
-                <option key={name} value={name}>{name}</option>
+              {EXAMPLE_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.items.filter((name) => EXAMPLES[name]).map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <input
@@ -247,6 +271,7 @@ export default function App() {
           </div>
         )}
 
+        <DpTablePanel />
         <PlaybackBar />
 
         {present && (

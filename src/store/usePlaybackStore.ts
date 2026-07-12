@@ -1,5 +1,7 @@
 import { create } from "zustand";
-import type { AlgoStep, NodeVizState } from "../algorithms";
+import { getNodesBounds } from "@xyflow/react";
+import { ALGORITHMS, STRUCT_NODE_W, STRUCT_NODE_H, type AlgoStep, type NodeVizState } from "../algorithms";
+import type { DsaDocument } from "../model/types";
 import { recordGif, type Rect } from "../io/exportGif";
 import { useDocStore } from "./useDocStore";
 
@@ -10,6 +12,7 @@ export interface PendingGoal {
 }
 
 interface PlaybackState {
+  algoId: string | null;
   algoLabel: string | null;
   steps: AlgoStep[] | null;
   current: number;
@@ -20,7 +23,13 @@ interface PlaybackState {
   gifRegionMode: boolean; // user is dragging a capture area for the GIF
 
   setPending: (p: PendingGoal | null) => void;
-  start: (algoLabel: string, steps: AlgoStep[]) => void;
+  start: (algoId: string, algoLabel: string, steps: AlgoStep[]) => void;
+  /**
+   * Resolve inputs and start `algoId` on the current document (optionally loading
+   * `docToLoad` first) — the one place that handles start-node picking and the
+   * goal-click flow. Returns false when there is no node to start from.
+   */
+  runAlgorithm: (algoId: string, docToLoad?: DsaDocument) => boolean;
   stop: () => void;
   play: () => void;
   pause: () => void;
@@ -33,6 +42,7 @@ interface PlaybackState {
 }
 
 export const usePlaybackStore = create<PlaybackState>((set, get) => ({
+  algoId: null,
   algoLabel: null,
   steps: null,
   current: 0,
@@ -43,8 +53,22 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   gifRegionMode: false,
 
   setPending: (p) => set({ pending: p }),
-  start: (algoLabel, steps) => set({ algoLabel, steps, current: 0, playing: false, pending: null }),
-  stop: () => set({ algoLabel: null, steps: null, current: 0, playing: false, gifRegionMode: false }),
+  start: (algoId, algoLabel, steps) => set({ algoId, algoLabel, steps, current: 0, playing: false, pending: null }),
+  runAlgorithm: (algoId, docToLoad) => {
+    const algo = ALGORITHMS.find((a) => a.id === algoId);
+    if (!algo) return false;
+    if (docToLoad) useDocStore.getState().loadDocument(docToLoad);
+    const st = useDocStore.getState();
+    const startId = st.selectedNodeId ?? st.nodes[0]?.id;
+    if (!startId) return false;
+    if (algo.needsGoal) {
+      set({ pending: { algoId, startId } });
+      return true;
+    }
+    get().start(algo.id, algo.label, algo.run(st.nodes, st.edges, startId));
+    return true;
+  },
+  stop: () => set({ algoId: null, algoLabel: null, steps: null, current: 0, playing: false, gifRegionMode: false }),
   play: () => {
     const s = get();
     if (!s.steps) return;
@@ -63,14 +87,27 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
     const s = get();
     if (!s.steps) return;
     set({ playing: false, gifRegionMode: false });
-    await recordGif(
-      useDocStore.getState().nodes,
-      s.steps.length,
-      s.speed,
-      s.seek,
-      (msg) => set({ recording: msg }),
-      regionBounds,
-    );
+    // Frame the actual animated content: structural steps carry their own graph
+    // (which can grow), so union those node rects across every step; otherwise
+    // frame the document's nodes as before.
+    const withGraph = s.steps.filter((st) => st.graph);
+    let bounds: Rect;
+    if (withGraph.length > 0) {
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const st of withGraph) {
+        for (const n of st.graph!.nodes) {
+          x1 = Math.min(x1, n.x);
+          y1 = Math.min(y1, n.y);
+          x2 = Math.max(x2, n.x + STRUCT_NODE_W);
+          y2 = Math.max(y2, n.y + STRUCT_NODE_H);
+        }
+      }
+      bounds = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+    } else {
+      const b = getNodesBounds(useDocStore.getState().nodes);
+      bounds = { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    await recordGif(bounds, s.steps.length, s.speed, s.seek, (msg) => set({ recording: msg }), regionBounds);
   },
 }));
 

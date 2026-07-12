@@ -1,8 +1,13 @@
 import { useEffect } from "react";
 import { usePlaybackStore } from "../store/usePlaybackStore";
+import { ALGORITHMS } from "../algorithms";
+import { EXAMPLES } from "../examples";
+
+const ALGO_BY_ID = new Map(ALGORITHMS.map((a) => [a.id, a]));
 
 export default function PlaybackBar() {
   const steps = usePlaybackStore((s) => s.steps);
+  const algoId = usePlaybackStore((s) => s.algoId);
   const current = usePlaybackStore((s) => s.current);
   const playing = usePlaybackStore((s) => s.playing);
   const speed = usePlaybackStore((s) => s.speed);
@@ -38,10 +43,44 @@ export default function PlaybackBar() {
     return () => window.clearInterval(id);
   }, [playing, speed, steps]);
 
+  // Keyboard: ← / → step, Space play/pause — while an animation is open and the
+  // focus is not inside a form control. Reads fresh store state on every keypress
+  // (no stale closures), so the deps stay empty on purpose.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = usePlaybackStore.getState();
+      if (!s.steps || s.recording !== null) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        s.pause();
+        s.next();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        s.pause();
+        s.prev();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        if (s.playing) s.pause();
+        else s.play();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (!steps) return null;
 
   const step = steps[current];
   const atEnd = current >= steps.length - 1;
+  const algo = algoId ? ALGO_BY_ID.get(algoId) : undefined;
+  const exampleName = step.inputNeeded && algo?.example && EXAMPLES[algo.example] ? algo.example : null;
+
+  // The current canvas doesn't fit this algorithm — load its example and re-run.
+  const loadExampleAndRun = () => {
+    if (algo && exampleName) usePlaybackStore.getState().runAlgorithm(algo.id, EXAMPLES[exampleName]);
+  };
 
   return (
     <div className="playbar">
@@ -79,7 +118,10 @@ export default function PlaybackBar() {
 
       <div className="playbar__main">
         <div className="playbar__top">
-          <span className="playbar__algo">{algoLabel}</span>
+          <span className="playbar__algo">
+            {algoLabel}
+            {algo?.complexity && <span className="playbar__complexity">{algo.complexity}</span>}
+          </span>
           <span className="playbar__count">step {current + 1} / {steps.length}</span>
         </div>
         <input
@@ -95,7 +137,12 @@ export default function PlaybackBar() {
             <span className="playbar__frontier">{recording}</span>
           ) : (
             <>
-              {step.note}
+              <span className="playbar__note-text">{step.note}</span>
+              {exampleName && (
+                <button className="playbar__loadex" onClick={loadExampleAndRun}>
+                  Load “{exampleName}” &amp; run
+                </button>
+              )}
               {step.frontier.length > 0 && (
                 <span className="playbar__frontier">
                   {step.frontierLabel}: [{step.frontier.join(", ")}]
