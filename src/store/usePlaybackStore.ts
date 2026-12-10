@@ -17,6 +17,7 @@ interface PlaybackState {
   steps: AlgoStep[] | null;
   current: number;
   playing: boolean;
+  loop: boolean;
   speed: number; // ms per step
   pending: PendingGoal | null; // goal-picking in progress (e.g. A*)
   recording: string | null; // GIF export progress message (null = not recording)
@@ -33,6 +34,7 @@ interface PlaybackState {
   stop: () => void;
   play: () => void;
   pause: () => void;
+  toggleLoop: () => void;
   next: () => void;
   prev: () => void;
   seek: (i: number) => void;
@@ -47,6 +49,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   steps: null,
   current: 0,
   playing: false,
+  loop: false,
   speed: 700,
   pending: null,
   recording: null,
@@ -76,6 +79,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
     set({ playing: true, current: s.current >= s.steps.length - 1 ? 0 : s.current });
   },
   pause: () => set({ playing: false }),
+  toggleLoop: () => set((s) => ({ loop: !s.loop })),
   next: () =>
     set((s) => (s.steps ? { current: Math.min(s.current + 1, s.steps.length - 1) } : {})),
   prev: () => set((s) => ({ current: Math.max(s.current - 1, 0) })),

@@ -65,7 +65,10 @@ export default function Canvas() {
         id: n.id,
         type: DSA_NODE_TYPE,
         position: { x: n.x, y: n.y },
-        data: { typeId: "TreeNode", values: { value: n.value, label: n.label ?? "" } },
+        data: {
+          typeId: n.typeId ?? "TreeNode",
+          values: n.values ?? { value: n.value, label: n.label ?? "" },
+        },
         draggable: false,
         selectable: false,
       }));
@@ -158,6 +161,20 @@ export default function Canvas() {
     [setSelected],
   );
 
+  const onNodeDoubleClick: NodeMouseHandler = useCallback(
+    (_, node) => {
+      setSelected(node.id);
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement | HTMLSelectElement>(".inspector input, .inspector select");
+        input?.focus();
+        if (input instanceof HTMLInputElement && input.type !== "checkbox" && input.type !== "color") {
+          input.select();
+        }
+      });
+    },
+    [setSelected],
+  );
+
   const onEdgeClick: EdgeMouseHandler = useCallback(
     (_, edge) => setSelectedEdge(edge.id),
     [setSelectedEdge],
@@ -175,6 +192,7 @@ export default function Canvas() {
         isValidConnection={isValidConnection}
         nodesConnectable={!structural}
         onNodeClick={structural ? undefined : onNodeClick}
+        onNodeDoubleClick={structural ? undefined : onNodeDoubleClick}
         onEdgeClick={structural ? undefined : onEdgeClick}
         onNodeDragStart={beginInteraction}
         onPaneClick={() => setSelected(null)}
@@ -186,6 +204,11 @@ export default function Canvas() {
         <Controls />
         <MiniMap pannable zoomable />
       </ReactFlow>
+      {!step && nodes.length > 0 && (
+        <div className="canvas-stats" aria-live="polite">
+          {nodes.length} node{nodes.length === 1 ? "" : "s"} · {edges.length} edge{edges.length === 1 ? "" : "s"}
+        </div>
+      )}
       <WelcomeOverlay />
       {gifRegionMode && <GifRegionSelector />}
     </div>

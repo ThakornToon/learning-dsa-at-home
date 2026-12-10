@@ -3,9 +3,9 @@
 A drag-and-drop teaching tool for **Data Structures & Algorithms**. Design your own
 node types (fields + ports), drop them on a canvas, and wire them together to build
 real data structures — linked lists, trees, graphs, and anything you invent. Then
-**animate 37 classic algorithms** over your diagram — traversals, sorts, shortest
-paths, MST, dynamic programming (with a step-by-step table), greedy, NP-hard and even
-tree-building algorithms that grow the graph as they run — and export the result as a GIF.
+**animate 54 classic algorithms** over your diagram — traversals, sorts, binary search, shortest
+paths, MST, dynamic programming (with a step-by-step table), string matching (KMP), greedy,
+NP-hard, caching, and structural tree/heap/trie/segment-tree operations — and export the result as a GIF.
 
 See [DESIGN.md](DESIGN.md) for the full design spec.
 
@@ -25,7 +25,7 @@ npm run preview  # preview the production build
 
 ## How to use
 
-1. **Drag** a node type from the left **Palette** onto the canvas.
+1. **Drag or click** a node type from the left **Palette** onto the canvas (or use the **Quick Generators**).
 2. **Connect** nodes by dragging from a node's port (circle) to another node's left
    handle. Ports enforce their `max` (e.g. a Tree Node's `left`/`right` accept 1 each).
 3. **Edit** a selected node's fields in the right **Inspector** — including nested
@@ -36,27 +36,27 @@ npm run preview  # preview the production build
    the ✎ to edit an existing type (fields are migrated on existing nodes), and the ×
    to delete (blocked while nodes still use it). Fields support `object` nesting up to
    3 levels deep.
-5. **Animate** one of **37 algorithms** from the *▶ Animate…* menu. Entries the current
-   canvas can't feed are **greyed out**; picking one on an **empty canvas auto-loads its
-   matching example**, and if a run still lacks input the bar offers a one-click
-   **"Load example & run"** button. The playback bar has play/pause (`Space`), step
-   (`←`/`→`), a scrubber, speed, and the algorithm's **time complexity**. Nodes light up
-   as **current** (amber), **visited** (green), **frontier** (blue) or **unvisited**
+5. **Animate** one of **54 algorithms** from the *▶ Animate…* searchable picker (`⌘K` / `Ctrl+K`).
+   Entries suited to the current canvas show **Ready**; others show **Auto: &lt;Example&gt;** and
+   automatically load their matching example when clicked. The playback bar has play/pause (`Space`),
+   loop (`🔁`), step (`←`/`→`), a scrubber, speed, `Esc` to close, and the algorithm's **time complexity**.
+   Nodes light up as **current** (amber), **visited** (green), **frontier** (blue) or **unvisited**
    (dim), with the queue/stack/output/PQ shown alongside; start = the selected node
    (or the first one), and edge labels are read as weights where relevant.
 
    | Group | Algorithms | Try with |
    |---|---|---|
-   | Graph traversal | BFS, DFS, Strongly connected components (Kosaraju — `#n` badges), Topological sort (flags cycles) | *Weighted Graph*, *Directed Graph (SCC)*, *Course Prerequisites (DAG)* |
-   | Trees | Preorder / inorder / postorder, BST search (select the target node first) | *Binary Tree* |
-   | Sorting & order stats | Bubble, selection, insertion, merge, quick, heap sort; Quickselect (select a cell = rank); Counting inversions | *Array (unsorted)* |
+   | Graph traversal | BFS, DFS, Bipartite check (2-coloring), Tarjan's bridges, Strongly connected components (Kosaraju — `#n` badges), Topological sort (DFS & Kahn's BFS) | *Weighted Graph*, *Directed Graph (SCC)*, *Course Prerequisites (DAG)* |
+   | Trees | Preorder / inorder / postorder / level-order, BST search (select the target node first) | *Binary Tree* |
+   | Sorting & searching | Binary search (select target cell); Bubble, selection, insertion, merge, quick, heap, counting, radix (LSD) sort; Quickselect (select a cell = rank); Counting inversions | *Array (unsorted)*, *Sorted Array (Binary Search)* |
    | Shortest path | Dijkstra (distance badges), Bellman-Ford (negative weights, flags negative cycles), A* (click a goal node) | *Weighted Graph*, *Negative-weight Graph (Bellman-Ford)* |
    | Minimum spanning tree | Kruskal, Prim — tree / candidate / rejected edge colours with the running total | *Weighted Graph* |
-   | Dynamic programming | Weighted independent set, 0/1 Knapsack, Sequence alignment (Needleman–Wunsch), Optimal BST, Floyd–Warshall — each fills a **DP table** step by step (with its own cell-colour legend) | *Knapsack (items + capacity)*, *Sequence Alignment*, *Array (unsorted)* |
+   | Dynamic programming | Weighted independent set, LIS, 0/1 Knapsack, Coin change, LCS, Edit distance, Sequence alignment (Needleman–Wunsch), Optimal BST, Floyd–Warshall — each fills a **DP table** step by step | *Knapsack (items + capacity)*, *Coin Change (coins + amount)*, *Sequence Alignment*, *Array (unsorted)* |
+   | String matching | KMP pattern matching (builds LPS table, then slides pattern over text) | *String Matching (KMP)* |
    | Greedy | Interval scheduling, Huffman coding (codes as badges), Union–Find (rank + path compression) | *Intervals (scheduling)*, *Huffman (symbol frequencies)* |
    | Randomized & NP-hard | Karger min-cut, Vertex cover (2-approximation), Max cut (local search) | *Weighted Graph* |
-   | Hashing | Hash table (linear probing), Bloom filter — a slot/bit row fills in | *Array (unsorted)* |
-   | Structural (tree ops) | BST insert, Tree rotation, Huffman tree — the animation **builds / re-shapes its own graph** on the canvas | *Array (unsorted)*, *Binary Tree*, *Huffman (symbol frequencies)* |
+   | Hashing & caching | Hash table (linear probing), Bloom filter, LRU Cache (capacity 3) | *Array (unsorted)* |
+   | Structural (trees & DS) | BST insert, AVL tree insert (LL/RR/LR/RL rotations), Tree rotation, Binary min-heap, Trie (insert & search), Segment tree (build & range sum), Huffman tree — **builds / re-shapes its own graph** on the canvas | *Array (unsorted)*, *Sorted Array (Binary Search)*, *Binary Tree*, *Trie Words (Build & Search)*, *Huffman (symbol frequencies)* |
 
    The **GIF** button records the whole animation for slides — a DP table is composited
    into every frame, and structural runs are framed to the tree they build; **▭ Area**
@@ -69,9 +69,7 @@ canvas shows a welcome screen with one-click templates. **Save** downloads a `.d
 file; **Open** loads one; **Share** copies a link that encodes the whole diagram in the
 URL — open it anywhere to see the exact same document. **Export** produces a PNG or a
 crisp **SVG**. **New** clears the canvas (and the autosave). **▷ Present** opens a
-full-screen projector view (Esc to exit), and **Examples…** loads one of 16 ready-made
-documents, grouped into *Data structures*, *Graphs* and *Algorithm inputs* (see the
-"Try with" column above for which example fits which algorithm).
+full-screen projector view (Esc to exit), **🌙 / ☀️** toggles dark mode, and **Examples…** loads one of 23 ready-made documents, grouped into *Data structures*, *Graphs* and *Algorithm inputs*.
 
 ### Editing shortcuts
 
@@ -79,7 +77,9 @@ documents, grouped into *Data structures*, *Graphs* and *Algorithm inputs* (see 
 |---|---|
 | Undo / Redo | Toolbar buttons, or `⌘Z` / `⇧⌘Z` (`Ctrl` on Windows) |
 | Duplicate selected node | `⌘D` / `Ctrl+D` |
-| Auto-arrange layout | *⤢ Layout* button (dagre, top-down) |
+| Auto-arrange layout | *⤢ Layout…* menu (`Top → Bottom` or `Left → Right` dagre) |
+| Search algorithms | `⌘K` / `Ctrl+K` or *▶ Animate…* |
+| Flip edge direction | Click an edge → *⇄ Flip direction* in Inspector |
 | Delete node / edge | `Backspace` (connected edges are removed too) |
 | Step animation | `←` / `→` (while the playback bar is open) |
 | Play / pause animation | `Space` |
@@ -92,7 +92,7 @@ documents, grouped into *Data structures*, *Graphs* and *Algorithm inputs* (see 
 | `src/store/` | Zustand stores (document + undo/redo, and animation playback) |
 | `src/canvas/` | React Flow canvas, custom node renderer, dagre layout |
 | `src/panels/` | Palette, Inspector, field editors, node-type editor, playback bar, DP-table panel |
-| `src/algorithms/` | The 37 algorithms (traversal, sort, selection, shortest-path, MST, DP, greedy, NP-hard, hashing, structural) → animation steps |
+| `src/algorithms/` | 54 modularized algorithms (`graph`, `trees`, `sorting`, `shortestPath`, `mst`, `dp`, `strings`, `greedy`, `npHard`, `hashing`, `structural`) → animation steps |
 | `src/io/` | JSON save/load, PNG export, localStorage + share-link persistence |
 | `src/examples/` | Ready-made demo documents |
 

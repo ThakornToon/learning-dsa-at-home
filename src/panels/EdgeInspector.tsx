@@ -4,6 +4,7 @@ export default function EdgeInspector({ edgeId }: { edgeId: string }) {
   const edge = useDocStore((s) => s.edges.find((e) => e.id === edgeId) ?? null);
   const updateEdgeLabel = useDocStore((s) => s.updateEdgeLabel);
   const setEdgeDirected = useDocStore((s) => s.setEdgeDirected);
+  const reverseEdge = useDocStore((s) => s.reverseEdge);
 
   if (!edge) {
     return (
@@ -53,6 +54,12 @@ export default function EdgeInspector({ edgeId }: { edgeId: string }) {
         <span>Show arrowhead (directed)</span>
       </label>
       <p className="muted inspector__hint-sm">Turn off for undirected graph edges.</p>
+
+      <div style={{ marginTop: 14 }}>
+        <button className="btn btn--small" onClick={() => reverseEdge(edge.id)}>
+          ⇄ Flip direction
+        </button>
+      </div>
     </aside>
   );
 }

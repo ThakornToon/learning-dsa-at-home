@@ -10,10 +10,12 @@ export default function PlaybackBar() {
   const algoId = usePlaybackStore((s) => s.algoId);
   const current = usePlaybackStore((s) => s.current);
   const playing = usePlaybackStore((s) => s.playing);
+  const loop = usePlaybackStore((s) => s.loop);
   const speed = usePlaybackStore((s) => s.speed);
   const algoLabel = usePlaybackStore((s) => s.algoLabel);
   const play = usePlaybackStore((s) => s.play);
   const pause = usePlaybackStore((s) => s.pause);
+  const toggleLoop = usePlaybackStore((s) => s.toggleLoop);
   const next = usePlaybackStore((s) => s.next);
   const prev = usePlaybackStore((s) => s.prev);
   const seek = usePlaybackStore((s) => s.seek);
@@ -29,13 +31,15 @@ export default function PlaybackBar() {
     setGifRegionMode(true);
   };
 
-  // Auto-advance while playing; pause at the last step.
+  // Auto-advance while playing; loop or pause at the last step.
   useEffect(() => {
     if (!playing || !steps) return;
     const id = window.setInterval(() => {
       const s = usePlaybackStore.getState();
-      if (!s.steps || s.current >= s.steps.length - 1) {
-        s.pause();
+      if (!s.steps) return;
+      if (s.current >= s.steps.length - 1) {
+        if (s.loop) s.seek(0);
+        else s.pause();
       } else {
         s.next();
       }
@@ -43,9 +47,7 @@ export default function PlaybackBar() {
     return () => window.clearInterval(id);
   }, [playing, speed, steps]);
 
-  // Keyboard: ← / → step, Space play/pause — while an animation is open and the
-  // focus is not inside a form control. Reads fresh store state on every keypress
-  // (no stale closures), so the deps stay empty on purpose.
+  // Keyboard: ← / → step, Space play/pause, Esc close playback — while an animation is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = usePlaybackStore.getState();
@@ -64,6 +66,9 @@ export default function PlaybackBar() {
         e.preventDefault();
         if (s.playing) s.pause();
         else s.play();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        s.stop();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -76,27 +81,51 @@ export default function PlaybackBar() {
   const atEnd = current >= steps.length - 1;
   const algo = algoId ? ALGO_BY_ID.get(algoId) : undefined;
   const exampleName = step.inputNeeded && algo?.example && EXAMPLES[algo.example] ? algo.example : null;
+  const hasNodeStates = Object.keys(step.states).length > 0;
+  const hasEdgeStates = Boolean(step.edgeStates && Object.keys(step.edgeStates).length > 0);
 
-  // The current canvas doesn't fit this algorithm — load its example and re-run.
   const loadExampleAndRun = () => {
     if (algo && exampleName) usePlaybackStore.getState().runAlgorithm(algo.id, EXAMPLES[exampleName]);
   };
 
   return (
-    <div className="playbar">
-      <div className="playbar__legend">
-        <span><i style={{ background: "#f59e0b" }} />current</span>
-        <span><i style={{ background: "#22c55e" }} />visited</span>
-        <span><i style={{ background: "#3b82f6" }} />frontier</span>
-        <span><i style={{ background: "#cbd2dd" }} />unvisited</span>
-      </div>
+    <>
+      {(hasNodeStates || hasEdgeStates) && (
+        <div className="playbar__legend">
+          {hasNodeStates && (
+            <>
+              <span><i style={{ background: "#f59e0b" }} />current</span>
+              <span><i style={{ background: "#22c55e" }} />visited</span>
+              <span><i style={{ background: "#3b82f6" }} />frontier</span>
+              <span><i style={{ background: "#cbd2dd" }} />unvisited</span>
+            </>
+          )}
+          {hasEdgeStates && (
+            <>
+              {hasNodeStates && <span className="playbar__legend-sep">|</span>}
+              <span><i style={{ background: "#22c55e" }} />selected edge</span>
+              <span><i style={{ background: "#f59e0b" }} />candidate</span>
+              <span><i style={{ background: "#ef4444" }} />rejected</span>
+            </>
+          )}
+        </div>
+      )}
+      <div className="playbar">
       <div className="playbar__controls">
         <button className="playbar__btn" title="Restart" onClick={() => seek(0)}>⏮</button>
-        <button className="playbar__btn" title="Step back" onClick={prev} disabled={current === 0}>◀</button>
-        <button className="playbar__btn playbar__btn--play" title={playing ? "Pause" : "Play"} onClick={() => (playing ? pause() : play())}>
+        <button className="playbar__btn" title="Step back (←)" onClick={prev} disabled={current === 0}>◀</button>
+        <button className="playbar__btn playbar__btn--play" title={playing ? "Pause (Space)" : "Play (Space)"} onClick={() => (playing ? pause() : play())}>
           {playing ? "⏸" : atEnd ? "↻" : "▶"}
         </button>
-        <button className="playbar__btn" title="Step forward" onClick={next} disabled={atEnd}>▶</button>
+        <button className="playbar__btn" title="Step forward (→)" onClick={next} disabled={atEnd}>▶</button>
+        <button
+          className={`playbar__btn${loop ? " playbar__btn--active" : ""}`}
+          title={loop ? "Looping enabled" : "Loop playback"}
+          aria-pressed={loop}
+          onClick={toggleLoop}
+        >
+          🔁
+        </button>
         <button
           className="playbar__btn playbar__btn--wide"
           title="Export the whole diagram as a GIF"
@@ -113,7 +142,7 @@ export default function PlaybackBar() {
         >
           ▭ Area
         </button>
-        <button className="playbar__btn" title="Close animation" onClick={stop} disabled={recording !== null}>✕</button>
+        <button className="playbar__btn" title="Close animation (Esc)" onClick={stop} disabled={recording !== null}>✕</button>
       </div>
 
       <div className="playbar__main">
@@ -131,6 +160,7 @@ export default function PlaybackBar() {
           max={steps.length - 1}
           value={current}
           onChange={(e) => seek(Number(e.target.value))}
+          aria-label="Animation step"
         />
         <div className="playbar__note">
           {recording !== null ? (
@@ -164,6 +194,7 @@ export default function PlaybackBar() {
           onChange={(e) => setSpeed(1700 - Number(e.target.value))}
         />
       </label>
-    </div>
+      </div>
+    </>
   );
 }

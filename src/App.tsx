@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import Canvas from "./canvas/Canvas";
 import Palette from "./panels/Palette";
 import Inspector from "./panels/Inspector";
 import { useDocStore } from "./store/useDocStore";
 import { usePlaybackStore } from "./store/usePlaybackStore";
-import { ALGORITHMS, isSuited } from "./algorithms";
 import PlaybackBar from "./panels/PlaybackBar";
 import DpTablePanel from "./panels/DpTablePanel";
+import AlgorithmPicker from "./panels/AlgorithmPicker";
+import ShortcutsModal from "./panels/ShortcutsModal";
 import { downloadDocument, readDocumentFile } from "./io/saveLoad";
 import { exportPng, exportSvg } from "./io/exportImage";
 import {
@@ -18,26 +19,20 @@ import {
   saveLocal,
 } from "./io/persist";
 import { EXAMPLES, EXAMPLE_GROUPS } from "./examples";
+import type { LayoutDirection } from "./canvas/layout";
+
+const THEME_KEY = "dsa-visual-builder:theme";
 
 function isEditingField() {
   const el = document.activeElement;
   return !!el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
-/** The Animate menu's static structure: group heading → entries (computed once). */
-const ALGO_GROUPS = Object.entries(
-  ALGORITHMS.reduce<Record<string, typeof ALGORITHMS>>((groups, a) => {
-    (groups[a.group ?? "Other"] ??= []).push(a);
-    return groups;
-  }, {}),
-);
-
 export default function App() {
   const newDocument = useDocStore((s) => s.newDocument);
   const loadDocument = useDocStore((s) => s.loadDocument);
   const getDocument = useDocStore((s) => s.getDocument);
   const nodes = useDocStore((s) => s.nodes);
-  const edges = useDocStore((s) => s.edges);
   const lastError = useDocStore((s) => s.lastError);
   const clearError = useDocStore((s) => s.clearError);
   const undo = useDocStore((s) => s.undo);
@@ -49,8 +44,26 @@ export default function App() {
   const canRedo = useDocStore((s) => s.future.length > 0);
   const pending = usePlaybackStore((s) => s.pending);
   const [present, setPresent] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === "dark";
+    } catch {
+      return false;
+    }
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+    } catch {
+      /* ignore */
+    }
+  }, [dark]);
 
   // Restore from a shared URL (priority) or the last auto-saved document.
   useEffect(() => {
@@ -101,7 +114,6 @@ export default function App() {
 
   const togglePresent = (on: boolean) => {
     setPresent(on);
-    // Let the layout reflow to the new canvas width, then re-frame.
     requestAnimationFrame(() => requestFit());
   };
 
@@ -111,11 +123,16 @@ export default function App() {
     return () => clearTimeout(t);
   }, [lastError, clearError]);
 
-  // Keyboard shortcuts (ignored while typing in a field).
+  // Keyboard shortcuts (⌘K opens picker even while editing; others ignored inside inputs).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isEditingField()) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPickerOpen((o) => !o);
+        return;
+      }
+      if (isEditingField()) return;
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.shiftKey ? redo() : undo();
@@ -160,25 +177,6 @@ export default function App() {
     e.target.value = "";
   };
 
-  // Which Animate entries the current canvas can feed (recomputed only when the
-  // graph changes). On an empty canvas everything stays enabled: picking an entry
-  // auto-loads its matching example instead.
-  const suitedById = useMemo(
-    () => new Map(ALGORITHMS.map((a) => [a.id, nodes.length === 0 || isSuited(a.id, nodes, edges)])),
-    [nodes, edges],
-  );
-
-  const onAnimate = (algoId: string) => {
-    const algo = ALGORITHMS.find((a) => a.id === algoId);
-    if (!algo) return;
-    // Empty canvas: load the algorithm's matching example so the pick "just works".
-    const doc =
-      useDocStore.getState().nodes.length === 0 && algo.example ? EXAMPLES[algo.example] : undefined;
-    if (!usePlaybackStore.getState().runAlgorithm(algo.id, doc)) {
-      alert("Add a node first, then pick it as the start (or select a node before animating).");
-    }
-  };
-
   return (
     <ReactFlowProvider>
       <div className="app">
@@ -192,27 +190,27 @@ export default function App() {
             <span className="topbar__sep" />
             <button className="btn" onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">↶ Undo</button>
             <button className="btn" onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)">↷ Redo</button>
-            <button className="btn" onClick={() => applyAutoLayout("TB")} title="Auto layout (dagre)">⤢ Layout</button>
             <select
               className="btn"
               defaultValue=""
+              title="Auto layout direction (dagre)"
               onChange={(e) => {
-                onAnimate(e.target.value);
+                applyAutoLayout(e.target.value as LayoutDirection);
                 e.target.value = "";
-                e.target.blur(); // so Space/arrow keys control playback, not this select
+                e.target.blur();
               }}
             >
-              <option value="" disabled>▶ Animate…</option>
-              {ALGO_GROUPS.map(([group, algos]) => (
-                <optgroup key={group} label={group}>
-                  {algos.map((a) => (
-                    <option key={a.id} value={a.id} disabled={!suitedById.get(a.id)}>
-                      {a.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              <option value="" disabled>⤢ Layout…</option>
+              <option value="TB">Top → Bottom</option>
+              <option value="LR">Left → Right</option>
             </select>
+            <button
+              className="btn btn--primary"
+              onClick={() => setPickerOpen(true)}
+              title="Browse & search algorithms (⌘K)"
+            >
+              ▶ Animate…
+            </button>
             <span className="topbar__sep" />
             <button className="btn" onClick={() => togglePresent(true)} title="Presentation mode">▷ Present</button>
             <select
@@ -249,6 +247,16 @@ export default function App() {
                 </optgroup>
               ))}
             </select>
+            <span className="topbar__sep" />
+            <button
+              className="btn"
+              onClick={() => setDark((d) => !d)}
+              title={dark ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label="Toggle theme"
+            >
+              {dark ? "☀️" : "🌙"}
+            </button>
+            <button className="btn" onClick={() => setHelpOpen(true)} title="Keyboard shortcuts">?</button>
             <input
               ref={fileInput}
               type="file"
@@ -271,8 +279,13 @@ export default function App() {
           </div>
         )}
 
-        <DpTablePanel />
-        <PlaybackBar />
+        <div className="bottom-dock">
+          <DpTablePanel />
+          <PlaybackBar />
+        </div>
+
+        <AlgorithmPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
+        <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
         {present && (
           <button className="present-exit" onClick={() => togglePresent(false)}>

@@ -62,6 +62,7 @@ interface DocState {
   setSelectedEdge: (id: string | null) => void;
   updateEdgeLabel: (id: string, label: string) => void;
   setEdgeDirected: (id: string, directed: boolean) => void;
+  reverseEdge: (id: string) => void;
   updateNodeValues: (id: string, values: Record<string, unknown>) => void;
   addNodeType: (def: NodeTypeDef) => void;
   updateNodeType: (def: NodeTypeDef) => void;
@@ -208,6 +209,25 @@ export const useDocStore = create<DocState>((set, get) => {
             ? { ...e, markerEnd: directed ? { type: MarkerType.ArrowClosed } : undefined }
             : e,
         ),
+      }));
+    },
+
+    reverseEdge: (id) => {
+      pushHistory();
+      set((s) => ({
+        edges: s.edges.map((e) => {
+          if (e.id !== id) return e;
+          const newSrcNode = s.nodes.find((n) => n.id === e.target);
+          const ports = newSrcNode ? s.nodeTypes[newSrcNode.data.typeId]?.ports ?? [] : [];
+          const kept = ports.find((p) => p.name === e.sourceHandle)?.name;
+          return {
+            ...e,
+            source: e.target,
+            target: e.source,
+            sourceHandle: kept ?? ports[0]?.name ?? null,
+            targetHandle: "in",
+          };
+        }),
       }));
     },
 

@@ -65,4 +65,26 @@ export const BUILTIN_NODE_TYPES: Record<string, NodeTypeDef> = {
     fields: [{ name: "value", type: "number", default: 0 }],
     ports: [{ name: "below", max: 1, side: "bottom" }],
   },
+  TrieNode: {
+    id: "TrieNode",
+    label: "Trie Node",
+    color: "#ec4899",
+    shape: "circle",
+    fields: [
+      { name: "char", type: "string", default: "" },
+      { name: "isEnd", type: "boolean", default: false },
+    ],
+    ports: [{ name: "child", max: null, side: "bottom" }],
+  },
+  KeyValNode: {
+    id: "KeyValNode",
+    label: "Key-Value",
+    color: "#14b8a6",
+    shape: "rounded",
+    fields: [
+      { name: "key", type: "string", default: "" },
+      { name: "value", type: "number", default: 0 },
+    ],
+    ports: [{ name: "next", max: 1, side: "right" }],
+  },
 };
